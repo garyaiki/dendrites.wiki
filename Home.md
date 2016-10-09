@@ -1,1 +1,283 @@
-Welcome to the dendrites wiki! test2
+
+<p >
+<img align="right"src="https://github.com/garyaiki/dendrites/blob/master/docs/png/ADJ0HT.png?raw=true"/>
+</p>
+
+## Dendrites
+A Scala library for building Reactive systems with Akka Streams, HTTP, Actors, and Agents, Kafka, Cassandra, Twitter's Algebird, Spray, and Avro.
+
+##### Introduction
+This project began as a way to workout answers to my questions about Reactive systems with Scala and Akka. I had a surprising number of nice surprises:
+
+Asynchronous, concurrent programming is no longer too hard or too scary. A pattern of functions, then source, flow, and sink stages, then Akka Streams is very testable and debuggable.  
+
+I think this pattern also suits programing teams with a range of Scala skills. Those new to Scala can write stand alone functions then progressively add techniques and libraries instead of being overwhelmed by functional programming concepts and Akka libraries up front.
+
+Akka Stream’s fan out and fan in stages make for an elegant way to call external services in parallel and proceed when all results are ready. 
+
+Coding with source, flow, and sink stages opens up new ways to disentangle generic and custom code into separate stages.
+
+Stages are simple to modify: they don’t have much code and changing one doesn't start a cascade of changes to others.
+
+Kafka can be integrated with Akka Streams with nothing but Kafka’s Java Driver.
+
+Backpressure in Akka Streams can be used to ensure a stream has successfully processed messages polled by Kafka.
+
+Cassandra can be integrated with Akka Streams with nothing but Cassandra’s Java Driver.
+
+Akka HTTP has a beautiful domain specific language for servers.
+
+Akka HTTP and Spray allow non-blocking clients to be composed from generic and custom functions and flow stages.
+
+Twitter’s Algebird has featherweight hashing components that provide approximate statistics on streaming data in near real time.
+
+Akka Agents can make near real time statistics globally and concurrently available.
+
+##### Elements
+
+###### Non blocking HTTP Get requests
+![image](https://github.com/garyaiki/dendrites/blob/master/docs/png/TypedQuery%26TypedResponseFlow.png?raw=true)
+
+[TypedQueryFlow](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/org/gs/http/stream/TypedQueryFlow.scala) curries [typedQuery](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/org/gs/http/package.scala), its first argument list is initialized in the flow’s constructor setting up a Get request URL with a case class mapping function, either `caseClassToGetQuery` or a custom function.
+
+When the flow receives a case class, it’s passed to typeQuery's second argument list to encode fields in the query string then makes a non-blocking call to the server and returns a Future HttpResponse.
+
+[mapAsync](http://doc.akka.io/docs/akka/2.4/scala/stream/stages-overview.html#mapAsync) makes the call and handles completion of the Future.
+
+[TypedResponseFlow](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/org/gs/http/stream/TypedResponseFlow.scala) curries [typedResponse](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/org/gs/http/package.scala), the first argument list takes [custom functions mapping the response](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/org/gs/examples/account/http/BalancesService.scala) if its content type is ‘json', mapRight unmarshalls it to a case class, if content type is ‘plain’ or there was an error, mapLeft extracts the error message.
+
+[BalancesProtocols](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/org/gs/examples/account/http/BalancesService.scala) example shows [Spray Json marshalling and unmarshalling](http://doc.akka.io/docs/akka/2.4/scala/http/common/json-support.html#akka-http-spray-json) with case classes.
+
+User defines functions to map errors and good results to case classes.
+
+```scala
+def mapPlain(entity: HttpEntity): Future[Left[String, Nothing]] = {
+  Unmarshal(entity).to[String].map(Left(_))
+}
+
+def mapChecking(entity: HttpEntity): Future[Right[String, AnyRef]] = {
+  Unmarshal(entity).to[CheckingAccountBalances[BigDecimal]].map(Right(_))
+}
+```
+
+Specify the server's base URL, the request's path, create query and response flows, and construct the composite flow. Then, you can optionally add a Supervision decider, TypedQueryResponse defines a decider in its companion object or you can use your own.
+
+```scala
+val baseURL = clientConfig.baseURL
+val requestPath = clientConfig.requestPath
+val queryFlow = new TypedQueryFlow(baseURL, requestPath,caseClassToGetQuery)
+val responseFlow = new TypedResponseFlow(mapPlain, mapChecking)
+
+val tqr = new TypedQueryResponseFlow(queryFlow, responseFlow)
+
+def flow: Flow[Product, Either[String, AnyRef], NotUsed] = {
+  val flow = tqr.flow
+  flow.withAttributes(ActorAttributes.supervisionStrategy(decider))
+}
+```
+
+[TypedQueryResponseFlow](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/org/gs/http/stream/TypedQueryResponseFlow.scala) composes TypedQuery and TypedResponse to a single flow.
+![image](https://github.com/garyaiki/dendrites/blob/master/docs/png/TypedQueryResponseFlow.png?raw=true)
+
+Request case class in, result case class out, non-blocking
+
+###### Non-blocking calls to parallel services and combined responses.
+![image](https://github.com/garyaiki/dendrites/blob/master/docs/png/ParallelHttpFlow.png?raw=true)
+
+[ZipWith](http://doc.akka.io/docs/akka/2.4/scala/stream/stages-overview.html#zipWithN) takes outputs of all services and pushes them as a tuple when they are all ready.
+
+```scala
+def zipper = ZipWith((in0: Either[String, AnyRef],
+                in1: Either[String, AnyRef],
+                in2: Either[String, AnyRef]) => (in0, in1, in2))
+
+val ccf = new CheckingCallFlow
+val mmcf = new MoneyMarketCallFlow
+val scf = new SavingsCallFlow
+
+import GraphDSL.Implicits._
+// Create Graph in Shape of a Flow
+val flowGraph = GraphDSL.create() { implicit builder =>
+val bcast: UniformFanOutShape[Product, Product] =     builder.add(Broadcast[Product](3))
+val check: FlowShape[Product,Either[String, AnyRef]] = builder.add(ccf.flow)
+val mm: FlowShape[Product,Either[String, AnyRef]] = builder.add(mmcf.flow)
+val savings: FlowShape[Product,Either[String, AnyRef]] = builder.add(scf.flow)
+val zip = builder.add(zipper)
+
+bcast ~> check ~> zip.in0
+bcast ~> mm ~> zip.in1
+bcast ~> savings ~> zip.in2
+FlowShape(bcast.in, zip.out)
+}.named("calls")
+// Cast Graph to Flow
+val asFlow = Flow.fromGraph(flowGraph)
+// Map tuple3 from flowGraph
+val fgLR = GraphDSL.create() { implicit builder =>
+val fgCalls = builder.add(asFlow)
+val fgLR = builder.add(leftRightFlow) // results combiner
+
+fgCalls ~> fgLR
+FlowShape(fgCalls.in, fgLR.outlet)
+}.named("callsLeftRight")
+val wrappedCallsLRFlow = Flow.fromGraph(fgLR)
+```
+
+###### Kafka as a stream source
+A Kafka Source stream polls Kafka, enqueues returned records, dequeues a record on each pull, extracts a record's message value, deserializes the value to a case class. Backpressure tells the source how many records have been processed. So, backpressure and Kafka commit can be used together to ensure all records were processed by the stream.
+
+![image](https://github.com/garyaiki/dendrites/blob/master/docs/png/KafkaSourceStream.png?raw=true)
+[KafkaSource](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/org/gs/kafka/stream/KafkaSource.scala) constructs a [KafkaConsumer](http://kafka.apache.org/0100/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html) which polls Kafka. It pushes  [ConsumerRecords](http://kafka.apache.org/0100/javadoc/org/apache/kafka/clients/consumer/ConsumerRecords.html) containing all records returned. If Kafka's poll or commit methods throw a retriable exception they are retried with [exponential backoff](https://en.wikipedia.org/wiki/Exponential_backoff) delays. 
+
+[consumerRecordsFlow](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/org/gs/kafka/stream/package.scala) enqueues every ConsumerRecord and pushes the queue.
+
+[ConsumerRecordQueue](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/org/gs/kafka/stream/ConsumerRecordQueue.scala) pushes one record downstream each time it is pulled. It only pulls from upstream when the queue is empty.
+
+[consumerRecordValueFlow](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/org/gs/kafka/stream/package.scala) extracts the value from each [ConsumerRecord](http://kafka.apache.org/0100/javadoc/org/apache/kafka/clients/consumer/ConsumerRecord.html)
+
+[AvroDeserializer](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/org/gs/avro/stream/AvroDeserializer.scala) is constructed with a user’s Avro schema and a user function that maps an Avro [GenericRecord](http://avro.apache.org/docs/current/api/java/org/apache/avro/generic/GenericRecord.html) to a case class ([example](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/org/gs/examples/account/avro/package.scala)).
+
+When all records have passed completely through the stream, ConsumerRecordQueue pulls from upstream causing KafkaSource to commit the offsets of messages polled and then it polls again.
+
+An exception thrown in the stream (other than a [RetriableException](http://kafka.apache.org/0100/javadoc/index.html?org/apache/kafka/clients/producer/KafkaProducer.html) in KafkaSource) should stop the stream. This is default behavior. Stopping the stream means KafkaSource doesn’t commit offsets so records in a failed stream will be polled again. Restart and Resume after failure in a Kafka Source stream **will** cause a commit, so don't add a decider with a Restart or Resume here.
+
+```scala
+val accountConsumerConfig = AccountConsumer // configures, creates KafkaConsumer
+/** Kafka poll and commit block, adding a dispatcher avoids possible thread starvation */
+val dispatcher = ActorAttributes.dispatcher("dendrites.blocking-dispatcher")
+val kafkaSource = KafkaSource[String, Array[Byte]](accountConsumerConfig)
+              .withAttributes(dispatcher)
+val consumerRecordQueue = new ConsumerRecordQueue[String, Array[Byte]]()
+val deserializer = new AvroDeserializer("getAccountBalances.avsc",
+            genericRecordToGetAccountBalances)
+val runnableGraph = kafkaSource
+    .via(consumerRecordsFlow[String, Array[Byte]])
+    .via(consumerRecordQueue)
+    .via(consumerRecordValueFlow)
+    .via(deserializer)
+    .via(userFlows) // custom flows here
+    .to(sink)
+```
+
+###### Split Kafka streams by Topic Partition
+Kafka [TopicPartitions](http://kafka.apache.org/0100/javadoc/org/apache/kafka/common/TopicPartition.html) can be processed in parallel, split ConsumerRecords into 2 - 22 parallel streams, one per topic partition.
+![image](https://github.com/garyaiki/dendrites/blob/master/docs/png/2PartitionKafkaSourceStream.png?raw=true)
+[dualConsumerRecordsFlow](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/org/gs/kafka/stream/package.scala) takes a ConsumerRecords for 2 TopicPartitions and enqueues them in 2 queues and pushes them as a [Tuple2](http://www.scala-lang.org/api/current/index.html#scala.Tuple2).
+
+[Unzip](http://doc.akka.io/docs/akka/2.4/scala/stream/stages-overview.html#unzip) is a built in Akka Stream stage that splits the tuple into 2 outputs.
+
+Other stages are the same as Kafka Source Stream but in parallel.
+
+[tripleConsumerRecordsFlow](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/org/gs/kafka/stream/package.scala) is provided to extract 3 Topic Partitions.
+
+###### Kafka as a stream sink
+A Kafka [Sink](http://doc.akka.io/docs/akka/2.4/scala/stream/stream-flows-and-basics.html#Defining_and_running_streams) stream serializes case classes, asynchronously calls Kafka send and handles errors.
+![image](https://github.com/garyaiki/dendrites/blob/master/docs/png/KafkaSinkStream.png?raw=true)
+
+[AvroSerializer](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/org/gs/avro/stream/AvroSerializer.scala) takes a user’s Avro schema and a serialize function to serializes case classes. [ccToByteArray](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/org/gs/avro/package.scala) can serialize case classes that just have simple field types to a byte array. Case classes with complex fields need a user defined serialize function.
+
+[KafkaSink](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/org/gs/kafka/stream/KafkaSink.scala) is generic and is constructed with a user configured [KafkaProducer](http://kafka.apache.org/0100/javadoc/index.html?org/apache/kafka/clients/producer/KafkaProducer.html). It asynchronously writes to Kafka. The Java driver immediately returns a [Guava ListenableFuture](https://github.com/google/guava/wiki/ListenableFutureExplained) with a Kafka [Callback](kafka.apache.org/0100/javadoc/org/apache/kafka/clients/producer/Callback.html). Success invokes an Akka [AsyncCallback](http://doc.akka.io/docs/akka/2.4/scala/stream/stream-customize.html#Using_asynchronous_side-channels) that pulls from upstream. Failure invokes an AsyncCallback that invokes a Supervision [Decider](http://doc.akka.io/docs/akka/2.4.11/scala/stream/stream-error.html). Stop exceptions stop the stream. Kafka’s [RetriableException](http://kafka.apache.org/0100/javadoc/org/apache/kafka/connect/errors/RetriableException.html)s are retried with [exponential backoff](https://en.wikipedia.org/wiki/Exponential_backoff) delays.
+
+```scala
+val ap = AccountProducer // configured KafkaProducer
+val serializer = new AvroSerializer("getAccountBalances.avsc", ccToByteArray)
+val sink = KafkaSink[String, Array[Byte]](ap)
+val runnableGraph = source.via(serializer).to(sink)
+```
+
+
+###### Querying Cassandra
+Querying [Cassandra](http://cassandra.apache.org) uses mostly generic flows with Datastax’s [Java Driver](http://docs.datastax.com/en/developer/java-driver//3.1/)
+![image](https://github.com/garyaiki/dendrites/blob/master/docs/png/CassandraQueryStream.png?raw=true)
+
+[PreparedStatements](http://docs.datastax.com/en/developer/java-driver//3.1/manual/statements/prepared/) can be parsed by Cassandra before the stream runs. [CassandraBind](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/org/gs/cassandra/stream/CassandraBind.scala) flow binds message values to the PreparedStatement with a user defined function. The [BoundStatement](http://docs.datastax.com/en/drivers/java/3.1/com/datastax/driver/core/BoundStatement.html) is pushed to the next stage.
+
+[CassandraQuery](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/org/gs/cassandra/stream/CassandraQuery.scala) is a generic flow that asynchronously executes the BoundStatement. The Java driver immediately returns a [ResultSet Future](http://docs.datastax.com/en/drivers/java/3.1/com/datastax/driver/core/ResultSetFuture.html) which extends Guava's [ListenableFuture](https://github.com/google/guava/wiki/ListenableFutureExplained). It is converted to a Scala Future and uses its onComplete. Success invokes an Akka [AsyncCallback](http://doc.akka.io/docs/akka/2.4/scala/stream/stream-customize.html#Using_asynchronous_side-channels) which pushes the ResultSet. Failure invokes an AsyncCallback which fails the stage.
+
+[CassandraPaging](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/org/gs/cassandra/stream/CassandraPaging.scala) is a generic flow that pushes a user specified page size Sequence of [Row](http://docs.datastax.com/en/drivers/java/3.1/com/datastax/driver/core/Row.html) from the ResultSet.
+
+A built in Akka Stream map flow takes a user defined function to map Rows to case classes. [ScalaCass](https://github.com/thurstonsand/scala-cass) does the mapping ([example](https://github.com/garyaiki/dendrites/blob/master/src/it/scala/org/gs/cassandra/Playlists.scala))
+
+```scala
+val bndStmt = new CassandraBind(Playlists.playlistsPrepQuery(session, schema),
+                    playlistToBndQuery)
+val query = new CassandraQuery(session)
+val paging = new CassandraPaging(10)
+def toPlaylists: Flow[Seq[Row], Seq[Playlist], NotUsed] =
+                    Flow[Seq[Row]].map(Playlists.rowsToPlaylists)
+
+val runnableGraph = source
+    .via(bndStmt)
+    .via(query).via(paging)
+    .via(toPlaylists)
+    .to(sink)
+```
+
+###### Cassandra insert, delete, update
+[Cassandra](http://cassandra.apache.org) delete, insert, update calls that don’t push a [ResultSet](http://docs.datastax.com/en/drivers/java/3.1/com/datastax/driver/core/ResultSet.html) using [Datastax’s Java Driver](http://docs.datastax.com/en/developer/java-driver//3.1/)
+![image](https://github.com/garyaiki/dendrites/blob/master/docs/png/CassandraSinkStream.png?raw=true)
+
+[CassandraBind](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/org/gs/cassandra/stream/CassandraBind.scala) flow binds message values to the PreparedStatement with a user defined function. The [BoundStatement](http://docs.datastax.com/en/drivers/java/3.1/com/datastax/driver/core/BoundStatement.html) is pushed to the next stage.
+
+[CassandraSink](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/org/gs/cassandra/stream/CassandraSink.scala) is a generic sink that asynchronously executes the BoundStatement. The Java driver immediately returns a [ResultSet Future](http://docs.datastax.com/en/drivers/java/3.1/com/datastax/driver/core/ResultSetFuture.html) which extends [Guava ListenableFuture](https://github.com/google/guava/wiki/ListenableFutureExplained). It is converted to a Scala Future and uses its onComplete. Success invokes an Akka Stream [AsyncCallback](http://doc.akka.io/docs/akka/2.4/scala/stream/stream-customize.html#Using_asynchronous_side-channels). Failure invokes an AsyncCallback which fails the stage. The ResultSet is not pushed by the sink.
+
+```scala
+val bndStmt = new CassandraBind(Playlists.playlistsPrepInsert(session, schema), playlistToBndInsert)
+val sink = new CassandraSink(session)
+val runnableGraph = source.via(bndStmt).to(sink)
+```
+[Convenience functions](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/org/gs/cassandra/package.scala) for Cassandra cluster, schema, session, logging are provided.
+
+###### Algebird hashing statistics and Akka Agents
+Combine Twitter [Algebird](https://github.com/twitter/algebird) approximators with [Agents](http://doc.akka.io/docs/akka/2.4/scala/agents.html)
+![image](https://github.com/garyaiki/dendrites/blob/master/docs/png/AlgebirdApproximatorsAgentsFlow.png?raw=true)
+[AveragedValue](https://github.com/twitter/algebird/blob/develop/algebird-core/src/main/scala/com/twitter/algebird/AveragedValue.scala), [CountMinSketch](https://github.com/twitter/algebird/blob/develop/algebird-core/src/main/scala/com/twitter/algebird/CountMinSketch.scala), [DecayedValue](https://github.com/twitter/algebird/blob/develop/algebird-core/src/main/scala/com/twitter/algebird/DecayedValue.scala), [HyperLogLog](https://github.com/twitter/algebird/blob/develop/algebird-core/src/main/scala/com/twitter/algebird/HyperLogLog.scala), and [QTree](https://github.com/twitter/algebird/blob/develop/algebird-core/src/main/scala/com/twitter/algebird/QTree.scala) are fast hashing approximators. Agents make these running totals globally readable and updatable.
+
+```scala
+// Zip input agent update Futures, waits for all to complete
+def zipper: ZipWith5[Future[AveragedValue], Future[CMS[A]], Future[Seq[DecayedValue]], Future[HLL], Future[QTree[A]], (Future[AveragedValue], Future[CMS[A]], Future[Seq[DecayedValue]], Future[HLL], Future[QTree[A]])] = ZipWith((in0: Future[AveragedValue],
+    in1: Future[CMS[A]],
+    in2: Future[Seq[DecayedValue]],
+    in3: Future[HLL],
+    in4: Future[QTree[A]]) => (in0, in1, in2, in3, in4))
+
+// Graph to broadcast to update agent composite sinks
+val approximators = GraphDSL.create() { implicit builder =>
+val bcast: UniformFanOutShape[Seq[A], Seq[A]] = builder.add(Broadcast[Seq[A]](5))
+val avg = builder.add(AveragedAgentFlow.compositeFlow(avgAgent))
+val cms = builder.add(CountMinSketchAgentFlow.compositeFlow(cmsAgent))
+val dvt = builder.add(DecayedValueAgentFlow.compositeFlow(dcaAgent, time))
+val hll = builder.add(HyperLogLogAgentFlow.compositeFlow(hllAgent))
+val qtaf = new QTreeAgentFlow(qtAgent)
+val qtrAg = builder.add(qtaf)
+val zip = builder.add(zipper)
+
+bcast ~> avg ~> zip.in0
+bcast ~> cms ~> zip.in1
+bcast ~> dvt ~> zip.in2
+bcast ~> hll ~> zip.in3
+bcast ~> qtrAg ~> zip.in4
+FlowShape(bcast.in, zip.out)
+}.named("parallelApproximators")
+```
+
+Functions for Algebird's [BloomFilter](https://github.com/twitter/algebird/blob/develop/algebird-core/src/main/scala/com/twitter/algebird/BloomFilter.scala) are also provided.
+
+###### Running a stream in an Actor
+[CallStream](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/org/gs/stream/actor/CallStream.scala) is a generic Actor that runs streams.
+![image](https://github.com/garyaiki/dendrites/blob/master/docs/png/RunnableGraph4Actor.png?raw=true)
+
+[SourceQueue](http://doc.akka.io/docs/akka/2.4/scala/stream/stages-overview.html#queue) is offered messages received by the actor one at a time, the queue immediately returns a Future OfferResult that is piped back to the actor. `offerResultHandler` does nothing if the message was accepted and pushed downstream, logs a warning if the message was dropped, throws an exception if the queue is closed, failures are logged and there exceptions thrown.
+
+CallStream is constructed with a runnable graph with any flows and any sink.
+
+[CallStreamSupervisor](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/org/gs/stream/actor/CallStreamSupervisor.scala) is a generic supervisor that creates CallStream with a RunnableGraph and handles its errors. An error in the stream invokes a Supervision Decider when an error causes the stream to stop, the actor’s offerResultHandler throws an exception to the supervisor.
+
+CallStreamSupervisor receives messages intended for CallStream and forwards them. This saves actors sending to CallStream from putting a DeathWatch on it.
+
+###### Actor ref as a stream's sink
+An Actor [Supervisor](http://doc.akka.io/docs/akka/2.4/scala/fault-tolerance.html) creates both an actor running a stream and an actor used as its Sink.
+![image](https://github.com/garyaiki/dendrites/blob/master/docs/png/RunnableGraph2Actors.png?raw=true)
+
+[Sink.actorRef](http://doc.akka.io/docs/akka/2.4/scala/stream/stages-overview.html#actorRef) forwards the message pushed from the last flow to another actor. The supervisor creates the sink actor then the stream actor with the sink actorRef. [DeathWatch](http://doc.akka.io/docs/akka/2.4.11/scala/actors.html#Lifecycle_Monitoring_aka_DeathWatch) is put on the sink actor, when it dies, the stream actor is restarted with a new actorRef. [example](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/org/gs/examples/account/http/stream/actor/ParallelCallSupervisor.scala)
+
+
