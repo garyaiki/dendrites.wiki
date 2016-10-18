@@ -7,27 +7,27 @@
 A Scala library for building Reactive systems with Akka Streams, HTTP, Actors, and Agents, Kafka, Cassandra, Twitter's Algebird, Spray, and Avro.
 
 ##### Introduction
-This project began as a scratchpad to workout how to build Reactive systems with Scala and Akka. I had a surprising number of nice surprises, enough I think, to be worthwhile for others:
+This project began as a scratchpad to workout how to build systems with Scala and Akka. I had a surprising number of nice surprises, enough I think, to be worthwhile for other projects:
 
-Asynchronous, concurrent programming is no longer forbidding. Stand alone functions are completely testable and composing them with Akka Streams is very testable and debuggable. Previously, I'd used Java Concurrency sparingly because I saw too much risk of errors that hide until production. Also, I don't like writing business logic in Akka Actors, I found the combination hard to debug and hard to extract common code. Akka Streams have Actors underneath but it's a nicer programming model: I write business logic outside of them and stream stages are easier to inter-connect and rearange. Also, I can pass streams around as a unit.  
+Asynchronous, concurrent programming is no longer forbidding. Stand alone functions are completely testable and composing them with Akka Streams is testable and debuggable. Previously, I'd used Java Concurrency sparingly to avoid errors that hide until production. Also, I don't like writing business logic in Akka Actors. Akka Streams use Actors underneath but it's a nicer programming model: I write business logic functions, test them, plug them into stages, plug stages into streams, test them. Entire streams can be passed around as a unit. And Akka Streams built in backpressure keeps fast stages from overrunning slower stages.
 
-I think this pattern can make programing teams that don't have enough experienced Scala developers productive and confident. Those new to Scala can climb a skills ladder starting with stand alone functions then progressively adding techniques and libraries instead of being overwhelmed by all the functional programming concepts and Akka libraries up front.
+I think this can make programing teams that often lack experienced Scala developers productive and confident. Those new to Scala can climb a ladder of skill starting with stand alone functions then progressively add techniques and libraries instead of being overwhelmed by too many functional programming concepts and Akka libraries up front.
 
 Akka Stream’s Broadcast and Zip stages make for an elegant way to call external services in parallel and proceed when all results are ready. 
 
 Coding with source, flow, and sink stages helps disentangle generic from custom code. Streams become a mix of generic, reusable stages and custom stages. 
 
-Stages are simple to modify: they don’t have much code and changing one doesn't force a cascade of other changes. Stages are small enough to be opinionated and YAGNI, they don't have to bulk up with code other users might want. A user can customize a stage to taste without needing to understand more than a few lines of code. 
+Stages are simple to modify: they don’t have much code and changing one doesn't force a cascade of other changes. Stages are small enough to be opinionated and YAGNI, they don't have to bulk up with code other users might want. A stage can be customized to taste without needing to understand more than a few lines of code. 
 
-Kafka can be integrated with Akka Streams with nothing but Kafka’s Java Driver. Sources and Sinks connect Akka Streams to Kafka Brokers which may be used as a hub between systems, as a buffer that doesn't overflow, or as part of heterogenous systems with different types of interconnections. Kafka Streams, Reactive Kafka, Akka Persistence weren't needed.
+Kafka can be integrated with Akka Streams with nothing but Kafka’s Java Driver. Sources and Sinks connect Akka Streams to Kafka Brokers which may be used as a hub between systems, as a buffer that doesn't overflow, or as part of heterogenous systems with different types of interconnections. Backpressure can be used to ensure a stream has successfully processed messages polled by Kafka.
 
-Backpressure in Akka Streams can be used to ensure a stream has successfully processed messages polled by Kafka.
-
-Cassandra can be integrated with Akka Streams with nothing but Cassandra’s Java Driver.
+Cassandra can be integrated with Akka Streams with nothing but Cassandra’s Java Driver. Cassandra's BoundStatement gives streams a generic way to call Cassandra from a query or sink stage.
 
 Akka HTTP has a beautiful domain specific language for servers.
 
-Akka HTTP and Spray allow non-blocking clients to be composed from mostly generic functions and flow stages.
+Akka HTTP allows non-blocking client request and response handlers to be composed from mostly generic functions and flow stages.
+
+Spray with Akka HTTP can marshals case classes to Json Http requests and unmarshal Http responses to case classes with a few lines of code.
 
 Twitter’s Algebird has featherweight hashing components that provide approximate statistics on streaming data in near real time.
 
