@@ -4,7 +4,7 @@
 </p>
 
 ## Dendrites
-A Scala library for building Reactive systems with Akka Streams, HTTP, Actors, and Agents, Kafka, Cassandra, Twitter's Algebird, Spray, and Avro.
+A Scala library for building Reactive systems with Akka Streams, HTTP, Actors, and Agents, Kafka, Cassandra, Twitter's Algebird, Spray, and Avro. It provides common functions, streaming sources, flows, and sinks, and examples of runnable streams that blend common with custom code. Most software projects are, sadly, still synchronous and blocking despite knowledge this is unsuited to multi-core cpu's, has poor throughput, wastes hardware, and scaling runs into Amdahl's law. But it's been daunting to leap from this to building resilient reliable systems with message passing concurrency, functional programming, and streaming. This library bridges some of the leap with stepping stones. Enough, I hope, to grow the [Reactive](http://www.reactivemanifesto.org) movement.
 
 ##### Introduction
 This project began as a scratchpad to workout how to build systems with Scala and Akka. I had a surprising number of nice surprises, enough I think, to be worthwhile for other projects:
@@ -88,8 +88,8 @@ Request case class in, result case class out, non-blocking
 
 ```scala
 def zipper = ZipWith((in0: Either[String, AnyRef],
-                in1: Either[String, AnyRef],
-                in2: Either[String, AnyRef]) => (in0, in1, in2))
+  in1: Either[String, AnyRef],
+  in2: Either[String, AnyRef]) => (in0, in1, in2))
 
 val ccf = new CheckingCallFlow
 val mmcf = new MoneyMarketCallFlow
@@ -98,26 +98,26 @@ val scf = new SavingsCallFlow
 import GraphDSL.Implicits._
 // Create Graph in Shape of a Flow
 val flowGraph = GraphDSL.create() { implicit builder =>
-val bcast: UniformFanOutShape[Product, Product] =     builder.add(Broadcast[Product](3))
-val check: FlowShape[Product,Either[String, AnyRef]] = builder.add(ccf.flow)
-val mm: FlowShape[Product,Either[String, AnyRef]] = builder.add(mmcf.flow)
-val savings: FlowShape[Product,Either[String, AnyRef]] = builder.add(scf.flow)
-val zip = builder.add(zipper)
+  val bcast: UniformFanOutShape[Product, Product] =     builder.add(Broadcast[Product](3))
+  val check: FlowShape[Product,Either[String, AnyRef]] = builder.add(ccf.flow)
+  val mm: FlowShape[Product,Either[String, AnyRef]] = builder.add(mmcf.flow)
+  val savings: FlowShape[Product,Either[String, AnyRef]] = builder.add(scf.flow)
+  val zip = builder.add(zipper)
 
-bcast ~> check ~> zip.in0
-bcast ~> mm ~> zip.in1
-bcast ~> savings ~> zip.in2
-FlowShape(bcast.in, zip.out)
+  bcast ~> check ~> zip.in0
+  bcast ~> mm ~> zip.in1
+  bcast ~> savings ~> zip.in2
+  FlowShape(bcast.in, zip.out)
 }.named("calls")
 // Cast Graph to Flow
 val asFlow = Flow.fromGraph(flowGraph)
 // Map tuple3 from flowGraph
 val fgLR = GraphDSL.create() { implicit builder =>
-val fgCalls = builder.add(asFlow)
-val fgLR = builder.add(leftRightFlow) // results combiner
+  val fgCalls = builder.add(asFlow)
+  val fgLR = builder.add(leftRightFlow) // results combiner
 
-fgCalls ~> fgLR
-FlowShape(fgCalls.in, fgLR.outlet)
+  fgCalls ~> fgLR
+  FlowShape(fgCalls.in, fgLR.outlet)
 }.named("callsLeftRight")
 val wrappedCallsLRFlow = Flow.fromGraph(fgLR)
 ```
@@ -145,17 +145,16 @@ val accountConsumerConfig = AccountConsumer // configures, creates KafkaConsumer
 /** Kafka poll and commit block, adding a dispatcher avoids possible thread starvation */
 val dispatcher = ActorAttributes.dispatcher("dendrites.blocking-dispatcher")
 val kafkaSource = KafkaSource[String, Array[Byte]](accountConsumerConfig)
-              .withAttributes(dispatcher)
+  .withAttributes(dispatcher)
 val consumerRecordQueue = new ConsumerRecordQueue[String, Array[Byte]]()
-val deserializer = new AvroDeserializer("getAccountBalances.avsc",
-            genericRecordToGetAccountBalances)
+val deserializer = new AvroDeserializer("getAccountBalances.avsc", genericRecordToGetAccountBalances)
 val runnableGraph = kafkaSource
-    .via(consumerRecordsFlow[String, Array[Byte]])
-    .via(consumerRecordQueue)
-    .via(consumerRecordValueFlow)
-    .via(deserializer)
-    .via(userFlows) // custom flows here
-    .to(sink)
+  .via(consumerRecordsFlow[String, Array[Byte]])
+  .via(consumerRecordQueue)
+  .via(consumerRecordValueFlow)
+  .via(deserializer)
+  .via(userFlows) // custom flows here
+  .to(sink)
 ```
 
 ###### Split Kafka streams by Topic Partition
@@ -198,18 +197,17 @@ Querying [Cassandra](http://cassandra.apache.org) uses mostly generic flows with
 A built in Akka Stream map flow takes a user defined function to map Rows to case classes. [ScalaCass](https://github.com/thurstonsand/scala-cass) does the mapping ([example](https://github.com/garyaiki/dendrites/blob/master/src/it/scala/com/github/garyaiki/dendrites/cassandra/Playlists.scala))
 
 ```scala
-val bndStmt = new CassandraBind(Playlists.playlistsPrepQuery(session, schema),
-                    playlistToBndQuery)
+val bndStmt = new CassandraBind(Playlists.playlistsPrepQuery(session, schema), playlistToBndQuery)
 val query = new CassandraQuery(session)
 val paging = new CassandraPaging(10)
 def toPlaylists: Flow[Seq[Row], Seq[Playlist], NotUsed] =
-                    Flow[Seq[Row]].map(Playlists.rowsToPlaylists)
+  Flow[Seq[Row]].map(Playlists.rowsToPlaylists)
 
 val runnableGraph = source
-    .via(bndStmt)
-    .via(query).via(paging)
-    .via(toPlaylists)
-    .to(sink)
+  .via(bndStmt)
+  .via(query).via(paging)
+  .via(toPlaylists)
+  .to(sink)
 ```
 
 ###### Cassandra insert, delete, update
@@ -235,28 +233,28 @@ Combine Twitter [Algebird](https://github.com/twitter/algebird) approximators wi
 ```scala
 // Zip input agent update Futures, waits for all to complete
 def zipper: ZipWith5[Future[AveragedValue], Future[CMS[A]], Future[Seq[DecayedValue]], Future[HLL], Future[QTree[A]], (Future[AveragedValue], Future[CMS[A]], Future[Seq[DecayedValue]], Future[HLL], Future[QTree[A]])] = ZipWith((in0: Future[AveragedValue],
-    in1: Future[CMS[A]],
-    in2: Future[Seq[DecayedValue]],
-    in3: Future[HLL],
-    in4: Future[QTree[A]]) => (in0, in1, in2, in3, in4))
+  in1: Future[CMS[A]],
+  in2: Future[Seq[DecayedValue]],
+  in3: Future[HLL],
+  in4: Future[QTree[A]]) => (in0, in1, in2, in3, in4))
 
 // Graph to broadcast to update agent composite sinks
 val approximators = GraphDSL.create() { implicit builder =>
-val bcast: UniformFanOutShape[Seq[A], Seq[A]] = builder.add(Broadcast[Seq[A]](5))
-val avg = builder.add(AveragedAgentFlow.compositeFlow(avgAgent))
-val cms = builder.add(CountMinSketchAgentFlow.compositeFlow(cmsAgent))
-val dvt = builder.add(DecayedValueAgentFlow.compositeFlow(dcaAgent, time))
-val hll = builder.add(HyperLogLogAgentFlow.compositeFlow(hllAgent))
-val qtaf = new QTreeAgentFlow(qtAgent)
-val qtrAg = builder.add(qtaf)
-val zip = builder.add(zipper)
+  val bcast: UniformFanOutShape[Seq[A], Seq[A]] = builder.add(Broadcast[Seq[A]](5))
+  val avg = builder.add(AveragedAgentFlow.compositeFlow(avgAgent))
+  val cms = builder.add(CountMinSketchAgentFlow.compositeFlow(cmsAgent))
+  val dvt = builder.add(DecayedValueAgentFlow.compositeFlow(dcaAgent, time))
+  val hll = builder.add(HyperLogLogAgentFlow.compositeFlow(hllAgent))
+  val qtaf = new QTreeAgentFlow(qtAgent)
+  val qtrAg = builder.add(qtaf)
+  val zip = builder.add(zipper)
 
-bcast ~> avg ~> zip.in0
-bcast ~> cms ~> zip.in1
-bcast ~> dvt ~> zip.in2
-bcast ~> hll ~> zip.in3
-bcast ~> qtrAg ~> zip.in4
-FlowShape(bcast.in, zip.out)
+  bcast ~> avg ~> zip.in0
+  bcast ~> cms ~> zip.in1
+  bcast ~> dvt ~> zip.in2
+  bcast ~> hll ~> zip.in3
+  bcast ~> qtrAg ~> zip.in4
+  FlowShape(bcast.in, zip.out)
 }.named("parallelApproximators")
 ```
 
