@@ -9,7 +9,7 @@ A Scala library for building Reactive systems with Akka Streams, HTTP, Actors, a
 ##### Introduction
 This project began as a scratchpad to workout how to build systems with Scala and Akka. I had a surprising number of nice surprises, enough I think, to be worthwhile for other projects:
 
-Asynchronous, concurrent programming is no longer forbidding. Stand alone functions are completely testable and composing them with Akka Streams is testable and debuggable. Previously, I'd used Java Concurrency sparingly to avoid errors that hide until production. Also, I don't like writing business logic in Akka Actors. Akka Streams use Actors underneath but it's a nicer programming model: I write business logic functions, test them, plug them into stages, plug stages into streams, and test them. Entire streams can be passed around as a unit. Akka Streams built in backpressure keeps fast stages from overrunning slower stages.
+Asynchronous, concurrent programming is no longer forbidding. Stand alone functions are completely testable and composing them with Akka Streams is testable and debuggable. Previously, I'd used Java Concurrency sparingly to avoid errors that hide until production. Also, I don't like writing business logic in Akka Actors. Akka Streams use Actors underneath but it's a nicer programming model: I write business logic functions, test them, plug them into stages, plug stages into streams, and test those. Entire streams can be passed around as a unit. Akka Streams' built in backpressure keeps fast stages from overrunning slower stages.
 
 I think this can make programing teams that often lack experienced Scala developers productive and confident. Those new to Scala can climb a ladder of skill starting with stand alone functions then progressively add techniques and libraries instead of being overwhelmed by too many functional programming concepts and Akka libraries up front.
 
@@ -40,11 +40,11 @@ Akka Agents can make near real time statistics globally and concurrently availab
 
 [TypedQueryFlow](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/http/stream/TypedQueryFlow.scala) curries [typedQuery](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/http/package.scala), its first argument list is initialized in the flow’s constructor setting up a Get request URL with a case class mapping function, either `caseClassToGetQuery` or a custom function.
 
-When the flow receives a case class, it’s passed to typeQuery's second argument list to encode fields in the query string then makes a non-blocking call to the server and returns a Future HttpResponse.
+When the flow receives a case class, it’s passed to `typeQuery`'s second argument list to encode fields in the query string then makes a non-blocking call to the server and returns a Future HttpResponse.
 
 [mapAsync](http://doc.akka.io/docs/akka/2.4/scala/stream/stages-overview.html#mapAsync) makes the call and handles completion of the Future.
 
-[TypedResponseFlow](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/http/stream/TypedResponseFlow.scala) curries [typedResponse](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/http/package.scala), the first argument list takes [custom functions mapping the response](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/examples/account/http/BalancesService.scala) if its content type is ‘json', mapRight unmarshalls it to a case class, if content type is ‘plain’ or there was an error, mapLeft extracts the error message.
+[TypedResponseFlow](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/http/stream/TypedResponseFlow.scala) curries [typedResponse](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/http/package.scala), the first argument list takes [custom functions mapping the response](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/examples/account/http/BalancesService.scala) if its content type is ‘json', `mapRight` unmarshalls it to a case class, if content type is ‘plain’ or there was an error, `mapLeft` extracts the error message.
 
 [BalancesProtocols](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/examples/account/http/BalancesService.scala) example shows [Spray Json marshalling and unmarshalling](http://doc.akka.io/docs/akka/2.4/scala/http/common/json-support.html#akka-http-spray-json) with case classes.
 
@@ -60,7 +60,7 @@ def mapChecking(entity: HttpEntity): Future[Right[String, AnyRef]] = {
 }
 ```
 
-Specify the server's base URL, the request's path, create query and response flows, and construct the composite flow. Then, you can optionally add a Supervision decider, TypedQueryResponse defines a decider in its companion object or you can use your own.
+Specify the server's base URL, the request's path, create query and response flows, and construct the composite flow. Then, you can optionally add a Supervision decider, `TypedQueryResponse` defines a decider in its companion object or you can use your own.
 
 ```scala
 val baseURL = clientConfig.baseURL
@@ -76,7 +76,7 @@ def flow: Flow[Product, Either[String, AnyRef], NotUsed] = {
 }
 ```
 
-[TypedQueryResponseFlow](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/http/stream/TypedQueryResponseFlow.scala) composes TypedQuery and TypedResponse to a single flow.
+[TypedQueryResponseFlow](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/http/stream/TypedQueryResponseFlow.scala) composes `TypedQuery` and `TypedResponse` to a single flow.
 ![image](https://github.com/garyaiki/dendrites/blob/master/docs/png/TypedQueryResponseFlow.png?raw=true)
 
 Request case class in, result case class out, non-blocking
@@ -123,7 +123,7 @@ val wrappedCallsLRFlow = Flow.fromGraph(fgLR)
 ```
 
 ###### Kafka as a stream source
-A Kafka Source stream polls Kafka, enqueues returned records, dequeues a record on each pull, extracts a record's message value, deserializes the value to a case class. Backpressure tells the source how many records have been processed. So, backpressure and Kafka commit can be used together to ensure all records were processed by the stream.
+A Kafka Source stream polls Kafka, enqueues returned records, dequeues a record on each downstream pull, extracts a record's message value, deserializes the value to a case class. Backpressure tells the source how many records have been processed. So, backpressure and Kafka commit can be used together to ensure all records were processed by the stream.
 
 ![image](https://github.com/garyaiki/dendrites/blob/master/docs/png/KafkaSourceStream.png?raw=true)
 [KafkaSource](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/kafka/stream/KafkaSource.scala) constructs a [KafkaConsumer](http://kafka.apache.org/0100/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html) which polls Kafka. It pushes  [ConsumerRecords](http://kafka.apache.org/0100/javadoc/org/apache/kafka/clients/consumer/ConsumerRecords.html) containing all records returned. If Kafka's poll or commit methods throw a retriable exception they are retried with [exponential backoff](https://en.wikipedia.org/wiki/Exponential_backoff) delays. 
@@ -136,7 +136,7 @@ A Kafka Source stream polls Kafka, enqueues returned records, dequeues a record 
 
 [AvroDeserializer](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/avro/stream/AvroDeserializer.scala) is constructed with a user’s Avro schema and a user function that maps an Avro [GenericRecord](http://avro.apache.org/docs/current/api/java/org/apache/avro/generic/GenericRecord.html) to a case class ([example](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/examples/account/avro/package.scala)).
 
-When all records have passed completely through the stream, ConsumerRecordQueue pulls from upstream causing KafkaSource to commit the offsets of messages polled and then it polls again.
+When all records have passed completely through the stream, `ConsumerRecordQueue` pulls from upstream causing `KafkaSource` to commit the offsets of messages polled and then it polls again.
 
 An exception thrown in the stream (other than a [RetriableException](http://kafka.apache.org/0100/javadoc/index.html?org/apache/kafka/clients/producer/KafkaProducer.html) in KafkaSource) should stop the stream. This is default behavior. Stopping the stream means KafkaSource doesn’t commit offsets so records in a failed stream will be polled again. Restart and Resume after failure in a Kafka Source stream **will** cause a commit, so don't add a decider with a Restart or Resume here.
 
