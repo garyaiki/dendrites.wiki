@@ -4,34 +4,38 @@
 </p>
 
 ## Dendrites
-A Scala library for building Reactive systems with Akka Streams, HTTP, Actors, and Agents, Kafka, Cassandra, Twitter's Algebird, Spray, and Avro. It provides common functions, streaming sources, flows, and sinks, and examples of runnable streams that blend common with custom code. Synchronous blocking software is played out: it's ill suited to multi-core cpu's, limits throughput, wastes hardware, and scaling runs into Amdahl's law. But it's a daunting leap to start building resilient reliable systems with message passing concurrency, functional programming, and streaming. This library bridges some of the leap with stepping stones. Its elements can be used as is and as examples for custom ones. Streams with integration, aggregation, persistence, and flyweight analytics can make traditional systems more Reactive, become Microservices, aggregate many external services and things on the Internet of Things. It also offers a finer grained interleaving of common and custom code. I hope it will speed adoption of Reactive programming techniques and grow the [Reactive](http://www.reactivemanifesto.org) movement.
+A Scala library for building Reactive systems with Akka Streams, HTTP, Actors, and Agents, Kafka, Cassandra, Twitter's Algebird, Spray, and Avro. It offers functions, streaming sources, flows, and sinks, and examples of runnable streams that blend generic with custom code.
+
+Synchronous blocking software is played out: it's ill suited to multi-core cpu's, limits throughput, wastes hardware, and scaling quickly runs into Amdahl's law. But it's a daunting leap to start building resilient reliable systems with message passing concurrency, functional programming, and streaming.
+
+This library shortens the leap with stepping stones. They can be used as is and as bases for customization. Streams with integration, aggregation, persistence, and flyweight analytics can be used to make traditional systems somewhat Reactive, create Microservices, aggregate external services and things on the Internet of Things. It also offers a finer grained interleaving of common and custom code.
+
+I believe [Reactive](http://www.reactivemanifesto.org) programming techniques offer a formidable competitive advantage in capability and efficiency.
 
 ##### Introduction
-This project began as a scratchpad to workout how to build systems with Scala and Akka. I had a surprising number of nice surprises, enough I think, to be worthwhile for other projects:
+This began as a scratchpad to workout how to build systems with Scala and Akka. It sprang a surprising set of nice surprises:
 
-Asynchronous, concurrent programming is no longer forbidding. Stand alone functions are completely testable and composing them with Akka Streams is testable and debuggable. Previously, I'd used Java Concurrency sparingly to avoid errors that hide until production. Also, I don't like writing business logic in Akka Actors. Akka Streams use Actors underneath but it's a nicer programming model: I write business logic functions, test them, plug them into stages, plug stages into streams, and test those. Entire streams can be passed around as a unit. Akka Streams' built in backpressure keeps fast stages from overrunning slower stages.
+Asynchronous, concurrent programming is no longer forbidding. Stand alone functions are completely testable and composing them with Akka Streams is testable and debuggable. Previously, I'd used Java Concurrency sparingly to avoid errors that hide until production. And I found business logic in Akka Actors hard to debug and hard to reuse. Akka Streams use Actors underneath but it's a nicer programming model: I write business logic functions, test them, plug them into stages, plug stages into streams, and test those. Entire streams can be passed around. Akka Streams' backpressure keeps fast stages from overrunning slower ones.
 
-I think this can make programing teams that often lack experienced Scala developers productive and confident. Those new to Scala can climb a ladder of skill starting with stand alone functions then progressively add techniques and libraries instead of being overwhelmed by too many functional programming concepts and Akka libraries up front.
+Programing teams short of experienced Scala developers can be productive and confident. Those new to Scala can climb a ladder of skill starting with stand alone functions then progressively add techniques and libraries instead of being overwhelmed by too many functional programming concepts and Akka libraries up front.
 
-Akka Stream’s Broadcast and Zip stages make for an elegant way to call external services in parallel and proceed when all results are ready. 
+Akka Stream’s stages make for an elegant way to call external services in parallel and proceed when all results are ready. 
 
 Coding with source, flow, and sink stages helps disentangle generic from custom code. Streams become a mix of generic, reusable stages and custom stages. 
 
-Stages are simple to modify: they don’t have much code and changing one doesn't force a cascade of other changes. Stages are small enough to be opinionated and YAGNI, they don't have to bulk up with code other users might want. A stage can be customized to taste without needing to understand more than a few lines of code. 
+Stages are simple to modify: they don’t have much code and changing one doesn't force a cascade of other changes. Stages are small enough to be opinionated and [YAGNI](http://xp.c2.com/YouArentGonnaNeedIt.html), they don't have to bloat with code users might want. A stage can be customized without needing to understand more than a few lines of code. 
 
-Kafka can be integrated with Akka Streams with nothing but Kafka’s Java Driver. Sources and Sinks connect Akka Streams to Kafka Brokers which may be used as a hub between systems, as a buffer that doesn't overflow, or as part of heterogenous systems with different types of interconnections. Backpressure is used to ensure a stream has successfully processed messages polled by Kafka.
+[Kafka](https://engineering.linkedin.com/kafka/benchmarking-apache-kafka-2-million-writes-second-three-cheap-machines) can be integrated with Akka Streams with nothing but Kafka’s Java Driver. Sources and Sinks connect Akka Streams to Kafka Brokers which may be used as a hub between systems, as a buffer that doesn't overflow, or as part of heterogenous systems with different types of interconnections. [Backpressure](http://www.reactivemanifesto.org/glossary#Back-Pressure) is used to ensure a stream has successfully processed messages polled by Kafka.
 
-Cassandra can be integrated with Akka Streams with nothing but Cassandra’s Java Driver. Cassandra's BoundStatement gives streams a generic way to call Cassandra from query or sink stages.
+[Cassandra](https://academy.datastax.com/resources/brief-introduction-apache-cassandra) can be integrated with Akka Streams with nothing but Cassandra’s Java Driver. Cassandra's BoundStatement gives streams a generic way to call Cassandra from query or sink stages.
 
-Akka HTTP has a beautiful domain specific language for servers which are easy to write and readable, even for non-programmers.
-
-Akka HTTP allows non-blocking client request and response handlers to be composed from mostly generic functions and flow stages.
+[Akka HTTP](https://blog.knoldus.com/2016/08/04/introduction-to-akka-http/) has a beautiful domain specific language for servers which are easy to write and readable, even for non-programmers. It allows non-blocking client request and response handlers to be composed from mostly generic functions and flow stages.
 
 Spray with Akka HTTP can marshal case classes to Json Http requests and unmarshal Http responses to case classes with a few lines of code.
 
-Twitter’s Algebird has featherweight hashing components that provide approximate statistics on streaming data in near real time.
+Twitter’s [Algebird](https://github.com/twitter/algebird/wiki) has featherweight hashing components that provide approximate statistics on streaming data in near real time.
 
-Akka Agents can make near real time statistics globally and concurrently available.
+Akka [Agents](http://doc.akka.io/docs/akka/2.4/scala/agents.html) can make near real time statistics globally and concurrently available.
 
 ##### Elements
 
@@ -60,7 +64,7 @@ def mapChecking(entity: HttpEntity): Future[Right[String, AnyRef]] = {
 }
 ```
 
-Specify the server's base URL, the request's path, create query and response flows, and construct the composite flow. Then, you can optionally add a Supervision decider, `TypedQueryResponse` defines a decider in its companion object or you can use your own.
+Specify the server's base URL, the request's path, then create query and response flows, and construct the composite flow. Then, you can optionally add a Supervision decider for error handling. `TypedQueryResponse` defines a decider in its companion object or you can use your own.
 
 ```scala
 val baseURL = clientConfig.baseURL
@@ -77,6 +81,7 @@ def flow: Flow[Product, Either[String, AnyRef], NotUsed] = {
 ```
 
 [TypedQueryResponseFlow](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/http/stream/TypedQueryResponseFlow.scala) composes `TypedQuery` and `TypedResponse` to a single flow.
+
 ![image](https://github.com/garyaiki/dendrites/blob/master/docs/png/TypedQueryResponseFlow.png?raw=true)
 
 Request case class in, result case class out, non-blocking
@@ -170,6 +175,7 @@ Other stages are the same as Kafka Source Stream but in parallel.
 
 ###### Kafka as a stream sink
 A Kafka [Sink](http://doc.akka.io/docs/akka/2.4/scala/stream/stream-flows-and-basics.html#Defining_and_running_streams) stream serializes case classes, asynchronously calls Kafka send and handles errors.
+
 ![image](https://github.com/garyaiki/dendrites/blob/master/docs/png/KafkaSinkStream.png?raw=true)
 
 [AvroSerializer](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/avro/stream/AvroSerializer.scala) takes a user’s Avro schema and a serialize function to serializes case classes. [ccToByteArray](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/avro/package.scala) can serialize case classes that just have simple field types to a byte array. Case classes with complex fields need a user defined serialize function.
@@ -186,6 +192,7 @@ val runnableGraph = source.via(serializer).to(sink)
 
 ###### Querying Cassandra
 Querying [Cassandra](http://cassandra.apache.org) uses mostly generic flows with Datastax’s [Java Driver](http://docs.datastax.com/en/developer/java-driver//3.1/)
+
 ![image](https://github.com/garyaiki/dendrites/blob/master/docs/png/CassandraQueryStream.png?raw=true)
 
 [PreparedStatements](http://docs.datastax.com/en/developer/java-driver//3.1/manual/statements/prepared/) can be parsed by Cassandra before the stream runs. [CassandraBind](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/cassandra/stream/CassandraBind.scala) flow binds message values to the PreparedStatement with a user defined function. The [BoundStatement](http://docs.datastax.com/en/drivers/java/3.1/com/datastax/driver/core/BoundStatement.html) is pushed to the next stage.
@@ -227,6 +234,7 @@ val runnableGraph = source.via(bndStmt).to(sink)
 
 ###### Algebird hashing statistics and Akka Agents
 Combine Twitter [Algebird](https://github.com/twitter/algebird) approximators with [Agents](http://doc.akka.io/docs/akka/2.4/scala/agents.html)
+
 ![image](https://github.com/garyaiki/dendrites/blob/master/docs/png/AlgebirdApproximatorsAgentsFlow.png?raw=true)
 [AveragedValue](https://github.com/twitter/algebird/blob/develop/algebird-core/src/main/scala/com/twitter/algebird/AveragedValue.scala), [CountMinSketch](https://github.com/twitter/algebird/blob/develop/algebird-core/src/main/scala/com/twitter/algebird/CountMinSketch.scala), [DecayedValue](https://github.com/twitter/algebird/blob/develop/algebird-core/src/main/scala/com/twitter/algebird/DecayedValue.scala), [HyperLogLog](https://github.com/twitter/algebird/blob/develop/algebird-core/src/main/scala/com/twitter/algebird/HyperLogLog.scala), and [QTree](https://github.com/twitter/algebird/blob/develop/algebird-core/src/main/scala/com/twitter/algebird/QTree.scala) are fast hashing approximators. Agents make these running totals globally readable and updatable.
 
@@ -262,6 +270,7 @@ Functions for Algebird's [BloomFilter](https://github.com/twitter/algebird/blob/
 
 ###### Running a stream in an Actor
 [CallStream](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/stream/actor/CallStream.scala) is a generic Actor that runs streams.
+
 ![image](https://github.com/garyaiki/dendrites/blob/master/docs/png/RunnableGraph4Actor.png?raw=true)
 
 [SourceQueue](http://doc.akka.io/docs/akka/2.4/scala/stream/stages-overview.html#queue) is offered messages received by the actor one at a time, the queue immediately returns a Future OfferResult that is piped back to the actor. `offerResultHandler` does nothing if the message was accepted and pushed downstream, logs a warning if the message was dropped, throws an exception if the queue is closed, failures are logged and there exceptions thrown.
