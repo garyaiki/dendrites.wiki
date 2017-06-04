@@ -39,96 +39,15 @@ Akka [Agents](http://doc.akka.io/docs/akka/2.4/scala/agents.html) can make those
 
 ##### Sources, Sinks, and Flows that can be plugged into custom streams
 
-###### Non blocking HTTP Get requests
-![image](https://github.com/garyaiki/dendrites/blob/master/docs/png/TypedQuery%26TypedResponseFlow.png?raw=true)
 
-[TypedQueryFlow](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/http/stream/TypedQueryFlow.scala) curries [typedQuery](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/http/package.scala), its first argument list is initialized in the flow’s constructor. This is the common part of a Get request URL and a mapping function, either `caseClassToGetQuery` or a custom one.
-
-When TypedQueryFlow receives a case class, it’s passed to `typeQuery`'s second argument list. The mapping function maps class fields into the query string. Then there's a non-blocking call to the server which immediately returns an HttpResponse Future.
-
-[mapAsync](http://doc.akka.io/docs/akka/2.4/scala/stream/stages-overview.html#mapAsync) is one of Akka Streams' built in stages, it makes the call and handles completion of the Future.
-
-[TypedResponseFlow](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/http/stream/TypedResponseFlow.scala) curries [typedResponse](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/http/package.scala), the first argument list takes [custom functions mapping the response](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/examples/account/http/BalancesService.scala), if the HttpResponse's content type is ‘json', `mapRight` unmarshalls it to a case class, if its content type is ‘plain’, or there was an error, `mapLeft` extracts the error message.
-
-[BalancesProtocols](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/examples/account/http/BalancesService.scala) example shows [Spray Json marshalling and unmarshalling](http://doc.akka.io/docs/akka/2.4/scala/http/common/json-support.html#akka-http-spray-json) with case classes. A user defines functions to map errors to strings and good results to case classes.
-
-```scala
-def mapPlain(entity: HttpEntity): Future[Left[String, Nothing]] = {
-  Unmarshal(entity).to[String].map(Left(_))
-}
-
-def mapChecking(entity: HttpEntity): Future[Right[String, AnyRef]] = {
-  Unmarshal(entity).to[CheckingAccountBalances[BigDecimal]].map(Right(_))
-}
-```
-
-Then specify the server's base URL, the request's path, then create query and response flows, and construct the composite flow. Then, you can optionally add a Supervision decider for error handling. `TypedQueryResponse` defines a decider in its companion object or use your own.
-
-```scala
-val baseURL = clientConfig.baseURL
-val requestPath = clientConfig.requestPath
-val queryFlow = new TypedQueryFlow(baseURL, requestPath,caseClassToGetQuery)
-val responseFlow = new TypedResponseFlow(mapPlain, mapChecking)
-
-val tqr = new TypedQueryResponseFlow(queryFlow, responseFlow)
-
-def flow: Flow[Product, Either[String, AnyRef], NotUsed] = {
-  val flow = tqr.flow
-  flow.withAttributes(ActorAttributes.supervisionStrategy(decider))
-}
-```
-
-[TypedQueryResponseFlow](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/http/stream/TypedQueryResponseFlow.scala) composes `TypedQuery` and `TypedResponse` to a single flow.
-
-![image](https://github.com/garyaiki/dendrites/blob/master/docs/png/TypedQueryResponseFlow.png?raw=true)
-
-Request case class in, result case class out, non-blocking
-
-###### Non-blocking calls to parallel services and combined responses.
-![image](https://github.com/garyaiki/dendrites/blob/master/docs/png/ParallelHttpFlow.png?raw=true)
-
-[ZipWith](http://doc.akka.io/docs/akka/2.4/scala/stream/stages-overview.html#zipWithN) takes outputs of all services and pushes them as a tuple when they are all ready.
-
-```scala
-def zipper = ZipWith((in0: Either[String, AnyRef],
-  in1: Either[String, AnyRef],
-  in2: Either[String, AnyRef]) => (in0, in1, in2))
-
-val ccf = new CheckingCallFlow
-val mmcf = new MoneyMarketCallFlow
-val scf = new SavingsCallFlow
-
-import GraphDSL.Implicits._
-// Create Graph in Shape of a Flow
-val flowGraph = GraphDSL.create() { implicit builder =>
-  val bcast: UniformFanOutShape[Product, Product] =     builder.add(Broadcast[Product](3))
-  val check: FlowShape[Product,Either[String, AnyRef]] = builder.add(ccf.flow)
-  val mm: FlowShape[Product,Either[String, AnyRef]] = builder.add(mmcf.flow)
-  val savings: FlowShape[Product,Either[String, AnyRef]] = builder.add(scf.flow)
-  val zip = builder.add(zipper)
-
-  bcast ~> check ~> zip.in0
-  bcast ~> mm ~> zip.in1
-  bcast ~> savings ~> zip.in2
-  FlowShape(bcast.in, zip.out)
-}.named("calls")
-// Cast Graph to Flow
-val asFlow = Flow.fromGraph(flowGraph)
-// Map tuple3 from flowGraph
-val fgLR = GraphDSL.create() { implicit builder =>
-  val fgCalls = builder.add(asFlow)
-  val fgLR = builder.add(leftRightFlow) // results combiner
-
-  fgCalls ~> fgLR
-  FlowShape(fgCalls.in, fgLR.outlet)
-}.named("callsLeftRight")
-val wrappedCallsLRFlow = Flow.fromGraph(fgLR)
-```
 ###### Kafka, Avro streaming
 [Kafka Avro](https://github.com/garyaiki/dendrites/wiki/KafkaAvro)
 
 ###### Cassandra streaming
 [Cassandra](https://github.com/garyaiki/dendrites/wiki/Cassandra)
+
+###### Akka HTTP streaming
+[Http Json](https://github.com/garyaiki/dendrites/wiki/HttpJson)
 
 ###### Algebird hashing statistics and Akka Agents
 Combine Twitter [Algebird](https://github.com/twitter/algebird) approximators with [Agents](http://doc.akka.io/docs/akka/2.4/scala/agents.html)
