@@ -52,21 +52,5 @@ Akka [Agents](http://doc.akka.io/docs/akka/2.4/scala/agents.html) can make those
 ###### Algebird hashing statistics
 [Twitter Algebird](https://github.com/garyaiki/dendrites/wiki/TwitterAlgebird)
 
-###### Running an Akka Stream within an Actor
-[CallStream](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/stream/actor/CallStream.scala) is a generic Actor that runs streams.
-
-![image](https://github.com/garyaiki/dendrites/blob/master/docs/png/RunnableGraph4Actor.png?raw=true)
-
-The stream must begin with a [SourceQueue](http://doc.akka.io/docs/akka/2.4/scala/stream/stages-overview.html#queue) which is offered messages as the actor receives them. The SourceQueue immediately returns an OfferResult Future that is piped back to the actor's `offerResultHandler`. It does nothing if the queue accepted the message, or logs a warning if the message was dropped, or throws an exception if the queue is unable to accept it. CallStream is constructed with a runnable graph that must have a SourceQueue but is otherwise free to have any flow stages and any sink.
-
-[CallStreamSupervisor](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/stream/actor/CallStreamSupervisor.scala) is a generic actor supervisor that creates CallStream with a RunnableGraph and handles its errors. If CallStream’s offerResultHandler throws an exception CallStreamSupervisor has a decider that will either Restart CallStream, Stop it, or Escalate the exception. Messages received by CallStreamSupervisor are forwarded to CallStream. Actors sending messages directly to CallStream should put a DeathWatch on it.
-
-CallStream and CallStreamSupervisor are provided for convenience, users are free to combine actors and streams in other ways.
-
-###### Actor Ref used as a stream's sink
-An Actor [Supervisor](http://doc.akka.io/docs/akka/2.4/scala/fault-tolerance.html) can create both an actor running a stream and another actor used as its Sink.
-![image](https://github.com/garyaiki/dendrites/blob/master/docs/png/RunnableGraph2Actors.png?raw=true)
-
-[Sink.actorRef](http://doc.akka.io/docs/akka/2.4/scala/stream/stages-overview.html#actorRef) forwards the message pushed from the last flow to another actor. The supervisor creates the sink actor then the stream actor with the sink actorRef. [DeathWatch](http://doc.akka.io/docs/akka/2.4.11/scala/actors.html#Lifecycle_Monitoring_aka_DeathWatch) is put on the sink actor, when it dies, the stream actor is restarted with a new actorRef. [example](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/examples/account/http/stream/actor/ParallelCallSupervisor.scala)
-
-
+##### Akka Streams with Akka Actors
+[Streams with Actors](https://github.com/garyaiki/dendrites/wiki/StreamsWithActors)
