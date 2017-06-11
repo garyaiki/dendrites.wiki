@@ -1,13 +1,13 @@
-### Akka HTTP, Json
+### Akka HTTP, JSON
 
-Build HTTP streaming clients with pre-built HTTP stages and Spray Json mapping to case classes.
+Build HTTP streaming clients with pre-built HTTP stages and JSON mapping to case classes.
 
 [<img src="https://github.com/garyaiki/dendrites/blob/master/docs/png/TypedQueryFlow.png?raw=true" alt="TypedQueryFlow" width="20%" height="20%" title="input case class, output Future of HTTPResponse to Get query">](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/http/stream/TypedQueryFlow.scala)
 [<img src="https://github.com/garyaiki/dendrites/blob/master/docs/png/TypedResponseFlow.png?raw=true" alt="TypedResponseFlow" width="20%" height="20%" title="input HTTPResponse, output Either Right is mapped case class Either Left is error message">](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/http/stream/TypedResponseFlow.scala)
 [<img src="https://github.com/garyaiki/dendrites/blob/master/docs/png/TypedQueryResponseFlow.png?raw=true" alt="TypedQueryResponseFlow" width="50%" height="50%" title="input case class, output Either Right is mapped case class Either Left is error message">](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/http/stream/TypedQueryResponseFlow.scala)
 
 ###### Akka HTTP servers
-Akka HTTP's [routing DSL](http://doc.akka.io/docs/akka-http/current/scala/http/routing-dsl/index.html) is elegant and easy to read. [BalancesService](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/examples/account/http/BalancesService.scala) shows an example GET request handler.
+Akka HTTP's high level [routing DSL](http://doc.akka.io/docs/akka-http/current/scala/http/routing-dsl/index.html) is elegant and easy to read. [BalancesService](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/examples/account/http/BalancesService.scala) shows an example GET request handler.
 
 ###### POST, PUT, and DELETE methods
 [Akka HTTP](http://doc.akka.io/docs/akka-http/current/scala/http/index.html) built-in components and examples fully support these methods on the client side.
@@ -21,11 +21,11 @@ When TypedQueryFlow pulls a case class, it’s passed to `typeQuery`'s second ar
 
 [mapAsync](http://doc.akka.io/docs/akka/current/scala/stream/stages-overview.html#mapasync) is one of Akka Streams' built in stages, it makes the call, handles completion of the Future and pushes the HTTPResponse.
 
-[TypedResponseFlow](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/http/stream/TypedResponseFlow.scala) also marries currying to streaming. HTTP can throw exceptions or return an error messages. Scala's [Either](http://www.scala-lang.org/api/current/scala/util/Either.html) fits here: Left for errors, Right for Json values.
+[TypedResponseFlow](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/http/stream/TypedResponseFlow.scala) also marries currying to streaming. HTTP can throw exceptions or return an error messages. Scala's [Either](http://www.scala-lang.org/api/current/scala/util/Either.html) fits here: Left for errors, Right for JSON values.
 
 [typedResponse](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/http/package.scala), first argument list takes [custom functions mapping the response](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/examples/account/http/BalancesService.scala), if the HttpResponse's content type is ‘json', `mapRight` unmarshalls it to a case class, if its content type is ‘plain’, or there was an error, `mapLeft` extracts the error message.
 
-[BalancesProtocols](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/examples/account/http/BalancesService.scala) shows [Spray Json marshalling and unmarshalling](http://doc.akka.io/docs/akka-http/10.0.7/scala/http/common/json-support.html#spray-json-support) with case classes. A user defines functions to map errors to strings and good results to case classes.
+[BalancesProtocols](https://github.com/garyaiki/dendrites/blob/master/src/main/scala/com/github/garyaiki/dendrites/examples/account/http/BalancesService.scala) shows [JSON marshalling and unmarshalling](http://doc.akka.io/docs/akka-http/10.0.7/scala/http/common/json-support.html#spray-json-support) with case classes. A user defines functions to map errors to strings and good results to case classes.
 
 ```scala
 def mapPlain(entity: HttpEntity): Future[Left[String, Nothing]] = {
